@@ -176,14 +176,14 @@ Writes are blocked twice: if a write tool were ever exposed, RBAC would still re
 
 ### 2 - Kube API rate limit
 
-**APF (API Priority and Fairness)** stops the tool from DDoSing the kube-apiserver. The MCP server's requests get their own small, capped slice of API server capacity. If the LLM loops, or a prompt injection makes it flood the API, only that slice fills up: the excess is queued, then rejected with HTTP 429, and the rest of the cluster's API traffic is unaffected. Setup and limits: [installation §3](../deployment/installation.md#3-add-the-api-rate-limit-apf).
+**APF (API Priority and Fairness)** stops the tool from DDoSing the kube-apiserver. The MCP server's requests get their own small, capped slice of API server capacity. If the LLM loops, or a prompt injection makes it flood the API, only that slice fills up: the excess is queued, then rejected with HTTP 429, and the rest of the cluster's API traffic is unaffected. Setup and limits: [installation §2](../deployment/installation.md#api-rate-limit-apf).
 
 ### 3 - Container CVE scan
 - **CVE scan:** no report yet. TODO: `report/` entry to be linked.
 
 ## 10. Deployment shape
 
-- **Per cluster:** one LibreChat release (`librechat`), one Kubernetes MCP server release (`k8-mcp-server`) and the APF manifest. All are deployed through GitOps.
+- **Per cluster:** one LibreChat release (`librechat`), one Kubernetes MCP server release (`kubernetes-mcp-server`, namespace `k8-mcp-server`), which includes the APF rate limit. All are deployed through GitOps.
 - **Rollout order:** stg first, for a soak period of 2 weeks, then each remaining cluster in turn.
 - **How to install:** the MCP server, its RBAC and rate limit: [installation.md](../deployment/installation.md). LibreChat: [here]().
 
