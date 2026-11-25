@@ -1,6 +1,6 @@
 # Installing the Kubernetes MCP server
 
-Deploy the Kubernetes MCP server on OpenShift via Argo CD/GitOps, read-only and rate-limited at the kube-apiserver. For what each piece is and why, see the [service design](../design/service-design.md).
+Deploy the Kubernetes MCP server on OpenShift with Helm, read-only and rate-limited at the kube-apiserver. For what each piece is and why, see the [service design](../design/service-design.md).
 
 | | |
 |---|---|
@@ -11,12 +11,12 @@ Deploy the Kubernetes MCP server on OpenShift via Argo CD/GitOps, read-only and 
 ## 1. Prerequisites
 
 1. LibreChat is installed: see its [installation docs]().
-2. The Kubernetes MCP server image is in the image registry (Quay).
-3. The Helm chart is in the `helm-charts` repository on Gitlab: upstream `charts/kubernetes-mcp-server` from [containers/kubernetes-mcp-server](https://github.com/containers/kubernetes-mcp-server), with the `templates/apf.yaml` added to rate limit.
+2. The Kubernetes MCP server image is in an image registry your cluster can pull from.
+3. The Helm chart is somewhere your deploy tool can read it (a chart repository, an OCI registry, or git). It is the upstream [`charts/kubernetes-mcp-server`](https://github.com/containers/kubernetes-mcp-server/tree/main/charts/kubernetes-mcp-server), with [`apf.yaml`](../recipes/manifests/apf.yaml) added to its `templates/` folder to rate limit.
 
 ## 2. Configure the overlay file
 
-Copy the [recipe](../recipes/values-sf.yaml). It already makes the server read-only (`config.read_only`, `rbac.extraClusterRoles`) and rate-limited (`apf`), so the only values to change are `image.registry`, `image.repository` and `image.version`, to point at your image. Leave the rest as it is.
+Copy the [recipe](../recipes/helm-values/values-sf.yaml). It already makes the server read-only (`config.read_only`, `rbac.extraClusterRoles`) and rate-limited (`apf`), so the only values to change are `image.registry`, `image.repository` and `image.version`, to point at your image. Leave the rest as it is.
 
 ### API rate limit (APF)
 
@@ -29,22 +29,28 @@ With `apf.enabled: true`, the chart gives the MCP server's ServiceAccount its ow
 
 Everything else is fixed in the chart, because changing it would weaken or break the cap: no borrowing or lending of capacity, one queue, and a FlowSchema that matches every request from the MCP server's ServiceAccount.
 
-## 3. Deploy via Argo CD
+## 3. Deploy
 
-Follow the standard Starforge ArgoCD onboarding process: **`starlab-operations/starforge-documentation/day-to-day/argo.md`**. In short:
+Use these names, whichever tool you deploy with:
 
-1. Add the overlay file from §2 to **`starlab-operations/argohub`**.
-2. Create the Application in the **`argocd/application`** folder, with:
-   - Destination namespace **`k8-mcp-server`**
-   - Helm release name **`kubernetes-mcp-server`**. It becomes the ServiceAccount and Service name, which the rate limit and LibreChat's MCP URL (§4) rely on.
-3. Raise an MR, then create the App of Apps entry.
-4. **Diff**, have a **second person review it**, then **sync**.
+- Namespace **`k8-mcp-server`**
+- Helm release name **`kubernetes-mcp-server`**. It becomes the ServiceAccount and Service name, which the rate limit and LibreChat's MCP URL (§4) rely on. If you change either name, change the URL in §4 to match.
 
-> ⚠️ The chart creates cluster-scoped objects: a ClusterRole, a ClusterRoleBinding, a FlowSchema and a PriorityLevelConfiguration. The Argo CD project must allow them, or the sync fails with "not permitted in project".
+**With Helm:**
+
+```bash
+helm upgrade --install kubernetes-mcp-server <chart> -n k8-mcp-server --create-namespace -f values-sf.yaml
+```
+
+`<chart>` is the chart directory, or its repository or OCI reference.
+
+**With GitOps (e.g. Argo CD):** point an Application at the chart and the overlay file from §2, with the namespace and release name above. Review the diff before you sync.
+
+> ⚠️ The chart creates cluster-scoped objects: a ClusterRole, a ClusterRoleBinding, a FlowSchema and a PriorityLevelConfiguration. With Argo CD, the project must allow them, or the sync fails with "not permitted in project".
 
 ## 4. Connect LibreChat
 
-Add the server to `librechat.configYamlContent` in LibreChat's values in git, then sync LibreChat:
+Add the server to `librechat.configYamlContent` in LibreChat's Helm values, then upgrade (or sync) LibreChat:
 
 ```yaml
 mcpSettings:
@@ -63,7 +69,11 @@ mcpServers:
 
 ## 5. Verify
 
-1. In Argo CD, the `kubernetes-mcp-server` Application is **Synced** and **Healthy**.
+1. The release is deployed:
+   ```bash
+   helm status kubernetes-mcp-server -n k8-mcp-server
+   ```
+   Want to see: `STATUS: deployed`. With Argo CD, check instead that the Application is **Synced** and **Healthy**.
 2. The pod is running:
    ```bash
    oc get pods -n k8-mcp-server

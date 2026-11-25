@@ -21,7 +21,7 @@ This is an AI troubleshooting assistant for duty engineers (DEs). A DE asks a qu
 
 It gives every DE the context they would otherwise lack, so fewer issues are escalated and incidents are resolved sooner. It is built so that it **cannot be misused** (read-only, Secrets excluded, §9) and **cannot disrupt cluster operations** (its load on the API server is capped, §9).
 
-Why LibreChat with this MCP server over the alternatives: see [ADR-01](../adr/adr-1-adopt-librechat-kubernetes-mcp.md).
+Why LibreChat with this MCP server over the alternatives: see [ADR-01](../adr/adopt-librechat-and-kubernetes-mcp.md).
 
 ## 2. Key concepts
 
@@ -37,20 +37,19 @@ Why LibreChat with this MCP server over the alternatives: see [ADR-01](../adr/ad
 
 ```mermaid
 flowchart LR
-  DE([Duty engineer]) -->|HTTPS| GW[Istio ingress gateway] --> LC[LibreChat]
-  LC <-->|prompt + tool results| LLM[(Self-hosted LLM)]
-  LC -->|MCP tool calls| MCP[Kubernetes MCP server]
-  MCP -->|read-only| API
+  DE([Duty engineer]) --> LC
+  LC <-->|prompt + tool results| LLM[Self-hosted LLM]
   subgraph Cluster
-    API[kube-apiserver<br/>RBAC + APF]
+    LC[LibreChat] -->|MCP tool calls| MCP[Kubernetes MCP server]
+    MCP -->|read-only| API[kube-apiserver<br/>RBAC + APF]
   end
 ```
 
-Each cluster runs its own copy of everything above.
+Each cluster runs its own LibreChat and Kubernetes MCP server. 
 
 What to notice:
 
-- **One path into the cluster.** LibreChat has no cluster access of its own. Every read goes through the MCP server's ServiceAccount.
+- **One path to the kube-apiserver.** LibreChat has no cluster access of its own. Every read goes through the MCP server's ServiceAccount.
 - **Two guardrails at the kube-apiserver.** RBAC keeps that ServiceAccount read-only, with Secrets excluded. APF stops it from DDoSing cluster operations.
 
 ## 4. Components
@@ -122,9 +121,9 @@ The prompt is guidance, not a control. What actually enforces the limits are the
 
 | Interface | Used by | For |
 |---|---|---|
-| LibreChat web UI (HTTPS, via the Istio ingress gateway) | DEs | Asking questions |
+| LibreChat web UI (HTTPS) | DEs | Asking questions |
 | `/mcp` (MCP over streamable HTTP, in-cluster only) | LibreChat | Tool calls. The MCP server isn't exposed outside the cluster |
-| Both `values.yaml` files | Platform engineer | Configuration, RBAC, system prompt |
+| `values.yaml` file of both libchat & mcp | Platform engineer | Configuration, RBAC, system prompt |
 
 ### Dependencies and connectivity
 
@@ -179,7 +178,8 @@ Writes are blocked twice: if a write tool were ever exposed, RBAC would still re
 **APF (API Priority and Fairness)** stops the tool from DDoSing the kube-apiserver. The MCP server's requests get their own small, capped slice of API server capacity. If the LLM loops, or a prompt injection makes it flood the API, only that slice fills up: the excess is queued, then rejected with HTTP 429, and the rest of the cluster's API traffic is unaffected. Setup and limits: [installation §2](../deployment/installation.md#api-rate-limit-apf).
 
 ### 3 - Container CVE scan
-- **CVE scan:** no report yet. TODO: `report/` entry to be linked.
+
+The upstream image `quay.io/containers/kubernetes_mcp_server:latest` (UBI 9 Minimal base, digest `sha256:200c1aba…`) was scanned with Trivy 0.76.2 on 2026-11-23: **0 Critical and 6 High**. All 6 High were published less than 30 days before the scan on 23/11/26. Full output: [trivy-scan.txt](../reports/trivy-scan.txt).
 
 ## 10. Deployment shape
 
@@ -193,7 +193,7 @@ Writes are blocked twice: if a write tool were ever exposed, RBAC would still re
 
 | ADR | What it settled |
 |---|---|
-| [ADR-01](../adr/adr-1-adopt-librechat-kubernetes-mcp.md) | LibreChat with the Kubernetes MCP server, chosen over k8sgpt. Read-only, Secrets excluded |
+| [ADR-01](../adr/adopt-librechat-and-kubernetes-mcp.md) | LibreChat with the Kubernetes MCP server, chosen over k8sgpt. Read-only, Secrets excluded |
 
 ### Limitations and known gaps
 
