@@ -21,7 +21,7 @@ This is an AI troubleshooting assistant for duty engineers (DEs). A DE asks a qu
 
 It gives every DE the context they would otherwise lack, so fewer issues are escalated and incidents are resolved sooner. It is built so that it **cannot be misused** (read-only, Secrets excluded, §9) and **cannot disrupt cluster operations** (its load on the API server is capped, §9).
 
-Why LibreChat with this MCP server over the alternatives: see [ADR-01](../adr/adopt-librechat-and-kubernetes-mcp.md).
+Why LibreChat with this MCP server over the alternatives: see [ADR-01](../adr/adr-1-adopt-librechat-and-kubernetes-mcp.md).
 
 ## 2. Key concepts
 
@@ -66,7 +66,7 @@ What to notice:
 
 | Component | Kind | What it does | Source |
 |---|---|---|---|
-| `kubernetes-mcp-server` | Deployment, 1 replica | Serves the MCP tools on `:8080` and turns tool calls into API reads | Upstream image `quay.io/containers/kubernetes_mcp_server:latest` |
+| `kubernetes-mcp-server` | Deployment, 1 replica | Serves the MCP tools on `:8080` and turns tool calls into API reads | Upstream image `quay.io/containers/kubernetes_mcp_server:xx.xx.xx` |
 
 ## 5. How it works
 
@@ -113,7 +113,7 @@ The prompt is guidance, not a control. What actually enforces the limits are the
 - **`exec`, `attach`, `port-forward`, `nodes/proxy`.** No live Envoy inspection, so nothing like `istioctl proxy-config`.
 - **Git.** The tool sees live objects, not the repository that produced them. GitLab MCP is out of scope and will be revisited if git access is needed.
 - **Per-user access.** Every LibreChat user reads as the same ServiceAccount.
-- **Cross-cluster queries.** Each cluster has its own LibreChat and MCP server, and a DE uses the one in the affected cluster. A single central LibreChat for all clusters is out of scope.
+- **Cross-cluster queries.** Each LibreChat reads only its own cluster, so the DE uses the affected cluster's LibreChat, and an issue spanning two clusters requires a chat in each cluster. See [ADR-02](../adr/adr-2-one-librechat-and-mcp-server-per-cluster.md).
 
 ## 7. Interfaces & Dependencies
 
@@ -193,7 +193,8 @@ The upstream image `quay.io/containers/kubernetes_mcp_server:latest` (UBI 9 Mini
 
 | ADR | What it settled |
 |---|---|
-| [ADR-01](../adr/adopt-librechat-and-kubernetes-mcp.md) | LibreChat with the Kubernetes MCP server, chosen over k8sgpt. Read-only, Secrets excluded |
+| [ADR-01](../adr/adr-1-adopt-librechat-and-kubernetes-mcp.md) | LibreChat with the Kubernetes MCP server, chosen over k8sgpt. Read-only, Secrets excluded |
+| [ADR-02](../adr/adr-2-one-librechat-and-mcp-server-per-cluster.md) | One LibreChat and one MCP server per cluster, so nothing crosses a cluster boundary |
 
 ### Limitations and known gaps
 
@@ -204,5 +205,5 @@ The upstream image `quay.io/containers/kubernetes_mcp_server:latest` (UBI 9 Mini
 ### Future considerations
 
 - **More MCP servers to reduce blind spots.** The tool sees only live Kubernetes objects. If DEs often hit problems it can't see, another MCP server can be added, such as GitLab MCP for what is in git.
-- **A single central LibreChat** for all clusters, instead of one per cluster.
+- **A single central LibreChat** for all clusters, instead of one per cluster. It needs the MCP server to read as the DE and a network path to every cluster first: see [ADR-02](../adr/adr-2-one-librechat-and-mcp-server-per-cluster.md).
 
