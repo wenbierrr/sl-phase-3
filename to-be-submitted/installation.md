@@ -50,22 +50,26 @@ helm upgrade --install kubernetes-mcp-server <chart> -n k8-mcp-server --create-n
 
 ## 4. Connect LibreChat
 
-Add the server to `librechat.configYamlContent` in LibreChat's Helm values, then upgrade (or sync) LibreChat:
+1. Add the server to `librechat.configYamlContent` in LibreChat's Helm values, then upgrade (or sync) LibreChat:
 
-```yaml
-mcpSettings:
-  allowedAddresses:          # LibreChat blocks in-cluster MCP addresses unless listed here
-    - "kubernetes-mcp-server.k8-mcp-server.svc.cluster.local:8080"
-mcpServers:
-  kubernetes:
-    type: streamable-http
-    url: "http://kubernetes-mcp-server.k8-mcp-server.svc.cluster.local:8080/mcp"
-    timeout: 120000
-    serverInstructions: |
-      # Paste the full system prompt from Appendix A here, indented to this level
-```
+   ```yaml
+   mcpSettings:
+     allowedAddresses:          # LibreChat blocks in-cluster MCP addresses unless listed here
+       - "kubernetes-mcp-server.k8-mcp-server.svc.cluster.local:8080"
+   mcpServers:
+     kubernetes:
+       type: streamable-http
+       url: "http://kubernetes-mcp-server.k8-mcp-server.svc.cluster.local:8080/mcp"
+       timeout: 120000
+       serverInstructions: |
+         # Paste the full system prompt from Appendix A here, indented to this level
+   ```
 
-`serverInstructions` is the system prompt: it sets how the LLM investigates and the format it answers in. The full text is in [Appendix A](#appendix-a-system-prompt); its rules are summarised in [service design §5](../design/service-design.md#the-system-prompt). LibreChat restarts automatically when `configYamlContent` changes.
+   `serverInstructions` is the system prompt: it sets how the LLM investigates and the format it answers in. The full text is in [Appendix A](#appendix-a-system-prompt); its rules are summarised in [service design §5](../design/service-design.md#the-system-prompt).
+
+2. In the same config, make sure `endpoints.agents.capabilities` is not `[]` and includes `"tools"`. LibreChat passes MCP tools to the LLM only through its agents engine, which needs that capability; without it, the LLM writes tool calls as text instead of running them.
+
+   LibreChat restarts automatically when `configYamlContent` changes.
 
 ## 5. Verify
 
@@ -84,7 +88,8 @@ mcpServers:
    oc get flowschema,prioritylevelconfiguration kubernetes-mcp-server
    ```
    Want to see: one of each.
-4. In LibreChat, ask: *"List the pods in namespace k8-mcp-server."* If the answer names the MCP server's own pod, the whole chain works.
+4. In LibreChat, select **kubernetes** in the MCP server menu beside the message box, then ask: *"List the pods in namespace `x`."* </br>
+   Want to see: the pods in namespace `x`.
 
 ---
 
